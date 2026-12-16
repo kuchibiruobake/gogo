@@ -109,13 +109,14 @@
             background-color: #080808;
         }
 
-        /* ランプとボタンを横並びにするコンテナ */
+       /* 操作エリア（縦並びにして中央揃え） */
         .operation-panel {
-            margin-top: 15px;
+            margin-top: 10px;
             display: flex;
+            flex-direction: column; /* ★縦並びにする */
             align-items: center;
             justify-content: center;
-            gap: -10px; /* ランプとボタンの間隔 */
+            gap: 12px;
             width: 100%;
             max-width: 400px;
         }
@@ -522,9 +523,17 @@
             betBtn.classList.remove('active');
         }
 
+        let isAudioUnlocked = false; // 音声アンロック用フラグ
+
         betBtn.addEventListener('pointerdown', (e) => {
             e.preventDefault();
             betBtn.classList.add('active');
+
+            // ★iPhone対策：最初の1回目のタップで音声をアンロック（許可）させる！
+            if (!isAudioUnlocked) {
+                gakoSound.load();
+                isAudioUnlocked = true;
+            }
 
             const hit = spinOnce(false);
             if (hit) return;
