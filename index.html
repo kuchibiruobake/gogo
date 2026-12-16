@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Juggler Simulator</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body {
+            background-color: #050505;
+            color: #ffffff;
+            font-family: 'Courier New', Consolas, monospace, sans-serif;
+            margin: 0;
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        /* 設定パネル */
+        .setting-panel {
+            margin-bottom: 10px;
+            font-size: 14px;
+        }
+        select {
+            background: #222;
+            color: #fff;
+            padding: 4px 8px;
+            border: 1px solid #555;
+            border-radius: 4px;
+            font-size: 15px;
+        }
+
+        /* データカウンター全体 */
+        .data-counter {
+            background-color: #000;
+            border: 2px solid #222;
+            border-radius: 6px;
+            width: 100%;
+            max-width: 400px;
+            padding: 12px;
+            box-shadow: 0 0 15px rgba(0,0,0,0.9);
+        }
+        .counter-top {
+            display: grid;
+            grid-template-columns: 1.3fr 1fr;
+            gap: 10px;
+            align-items: center;
+        }
+        .stat-group {
+            display: flex;
+            align-items: baseline;
+            font-size: 16px;
+            font-weight: bold;
+            padding: 1px 0;
+        }
+        .stat-name { width: 45px; }
+        .stat-count { width: 35px; text-align: right; }
+        .stat-prob {
+            font-size: 12px;
+            margin-left: 8px;
+            color: #888;
+            font-weight: normal;
+        }
+        .stat-big .stat-name, .stat-big .stat-count { color: #ff3344; }
+        .stat-reg .stat-name, .stat-reg .stat-count { color: #33cc66; }
+        .stat-total .stat-name, .stat-total .stat-count { color: #3399ff; }
+
+        .stat-games {
+            text-align: right;
+            border-left: 2px solid #222;
+            padding-left: 10px;
+        }
+        .games-label { color: #ffcc00; font-size: 13px; }
+        .games-val { color: #ffee55; font-size: 44px; font-weight: bold; line-height: 1; }
+
+        .stat-sub {
+            margin-top: 8px;
+            padding: 6px 0;
+            border-top: 1px dashed #333;
+            border-bottom: 1px dashed #333;
+            display: flex;
+            justify-content: space-between;
+            font-size: 13px;
+        }
+
+        /* グラフエリア（2画面） */
+        .graph-wrapper {
+            margin-top: 10px;
+            display: flex;
+            gap: 6px;
+            background: #000;
+            border: 1px solid #333;
+            padding: 4px;
+        }
+        .graph-box {
+            flex: 1;
+            position: relative;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 110px;
+            background-color: #080808;
+        }
+
+        /* ランプとボタンを横並びにするコンテナ */
+        .operation-panel {
+            margin-top: 15px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 15px; /* ランプとボタンの間隔 */
+            width: 100%;
+            max-width: 400px;
+        }
+
+        /* GOGOランプエリア（横並び用に横幅・高さを黄金比に調整） */
+        .lamp-area {
+            width: 580px;
+            height: 290px;
+            background: #000;
+            border: 1px solid #1a1a1a;
+            border-radius: 4px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+            flex-shrink: 0; /* サイズが縮まないように固定 */
+        }
+        
+        .gogo-image {
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+            opacity: 0;
+            transition: opacity 0.03s ease;
+        }
+        .gogo-image.lit {
+            opacity: 1;
+            filter: drop-shadow(0 0 10px rgba(237, 15, 104, 0.8));
+        }
+
+        /* MAX BET ボタン（ランプの横に綺麗に収まるサイズ感） */
+        .bet-button {
+            width: 100px;
+            height: 100px;
+            border-radius: 50%;
+            background: radial-gradient(circle, #cc0000 0%, #770000 100%);
+            border: 4px solid #2a4055;
+            box-shadow: 0 5px 12px rgba(0,0,0,0.8), inset 0 2px 4px rgba(255,255,255,0.4);
+            color: #ffffff;
+            font-size: 16px;
+            font-weight: bold;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            touch-action: none;
+            flex-shrink: 0;
+        }
+        .bet-button:active, .bet-button.active {
+            transform: translateY(3px);
+            background: radial-gradient(circle, #aa0000 0%, #550000 100%);
+        }
+        .bet-button span { pointer-events: none; line-height: 1.2; }
+
+        /* 直近ボーナス履歴（簡易テキスト） */
+        .history-list {
+            margin-top: 10px;
+            width: 100%;
+            max-width: 400px;
+            font-size: 11px;
+            color: #777;
+            text-align: center;
+            height: 16px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="setting-panel">
+        <label>設定：</label>
+        <select id="settingSelect">
+            <option value="1">設定 1</option>
+            <option value="2">設定 2</option>
+            <option value="3">設定 3</option>
+            <option value="4">設定 4</option>
+            <option value="5">設定 5</option>
+            <option value="6">設定 6</option>
+        </select>
+    </div>
+
+    <!-- データカウンター -->
+    <div class="data-counter">
+        <div class="counter-top">
+            <div>
+                <div class="stat-group stat-big">
+                    <span class="stat-name">BIG</span>
+                    <span class="stat-count" id="bigCount">0</span>
+                    <span class="stat-prob" id="bigProb">1/-</span>
+                </div>
+                <div class="stat-group stat-reg">
+                    <span class="stat-name">REG</span>
+                    <span class="stat-count" id="regCount">0</span>
+                    <span class="stat-prob" id="regProb">1/-</span>
+                </div>
+                <div class="stat-group stat-total">
+                    <span class="stat-name">合算</span>
+                    <span class="stat-count" id="totalBonus">0</span>
+                    <span class="stat-prob" id="totalProb">1/-</span>
+                </div>
+            </div>
+            <div class="stat-games">
+                <div class="games-label">ゲーム</div>
+                <div class="games-val" id="currentGames">0</div>
+            </div>
+        </div>
+
+        <div class="stat-sub">
+            <div>差枚：<span id="diffCoins">0</span> 枚</div>
+            <div>機械割：<span id="payoutRate">0.00</span> %</div>
+            <div>総G：<span id="totalGames">0</span></div>
+        </div>
+
+        <!-- 2画面グラフ（左：履歴タワー / 右：スランプグラフ） -->
+        <div class="graph-wrapper">
+            <div class="graph-box">
+                <canvas id="historyCanvas" width="180" height="110"></canvas>
+            </div>
+            <div class="graph-box">
+                <canvas id="slumpCanvas" width="180" height="110"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <div class="history-list" id="historyList">履歴：なし</div>
+
+    <!-- 操作エリア（ランプとボタンを横並び） -->
+    <div class="operation-panel">
+        <!-- GOGOランプ -->
+        <div class="lamp-area">
+            <img id="gogoLampImg" src="./images/GOGOlump.png" alt="GOGO LAMP" class="gogo-image">
+        </div>
+
+        <!-- MAX BETボタン -->
+        <div id="betBtn" class="bet-button">
+            <span>MAX</span>
+            <span>BET</span>
+        </div>
+    </div>
+
+    <div class="guide-text">タップで1回転 / 長押しで高速スピン（当選で停止）</div>
+
+    <script>
+        // 音声
+        const gakoSound = new Audio('./sounds/ziyagura-gako.mp3');
+
+        // 確率テーブル（SアイムジャグラーEX）
+        const PROBS = {
+            1: { big: 1/273.07, reg: 1/439.84, budou: 1/6.48, cherry: 1/33.58 },
+            2: { big: 1/269.70, reg: 1/399.61, budou: 1/6.48, cherry: 1/33.56 },
+            3: { big: 1/269.70, reg: 1/330.99, budou: 1/6.48, cherry: 1/33.38 },
+            4: { big: 1/259.04, reg: 1/315.08, budou: 1/6.48, cherry: 1/33.22 },
+            5: { big: 1/259.04, reg: 1/255.00, budou: 1/6.48, cherry: 1/33.04 },
+            6: { big: 1/255.00, reg: 1/255.00, budou: 1/6.17, cherry: 1/33.02 }
+        };
+        const COMMON_PROB = { replay: 1/7.31, piero: 1/1092.28 };
+
+        // ステート
+        let currentSetting = 1;
+        let totalGames = 0;
+        let currentGames = 0;
+        let inCount = 0;
+        let outCount = 0;
+        let bigCount = 0;
+        let regCount = 0;
+        let isBonusLit = false;
+        
+        // 履歴データ [{ games: 128, type: 'BIG' }, ...]
+        let bonusHistory = [];
+        // スランプグラフ用差枚ログ（10G毎などに記録）
+        let slumpLog = [0];
+
+        // DOM
+        const bigCountEl = document.getElementById('bigCount');
+        const regCountEl = document.getElementById('regCount');
+        const totalBonusEl = document.getElementById('totalBonus');
+        const bigProbEl = document.getElementById('bigProb');
+        const regProbEl = document.getElementById('regProb');
+        const totalProbEl = document.getElementById('totalProb');
+        const currentGamesEl = document.getElementById('currentGames');
+        const totalGamesEl = document.getElementById('totalGames');
+        const diffCoinsEl = document.getElementById('diffCoins');
+        const payoutRateEl = document.getElementById('payoutRate');
+        const historyListEl = document.getElementById('historyList');
+        const gogoLampImg = document.getElementById('gogoLampImg');
+        const betBtn = document.getElementById('betBtn');
+        const settingSelect = document.getElementById('settingSelect');
+
+        // Canvas Context
+        const historyCtx = document.getElementById('historyCanvas').getContext('2d');
+        const slumpCtx = document.getElementById('slumpCanvas').getContext('2d');
+
+        settingSelect.addEventListener('change', (e) => {
+            currentSetting = parseInt(e.target.value);
+        });
+
+        // 1スピン処理
+        function spinOnce(skipRender = false) {
+            if (isBonusLit) {
+                isBonusLit = false;
+                gogoLampImg.classList.remove('lit');
+            }
+
+            inCount += 3;
+            totalGames++;
+            currentGames++;
+
+            const prob = PROBS[currentSetting];
+            const rand = Math.random();
+            let hitBonus = false;
+
+            if (rand < prob.big) {
+                bigCount++;
+                outCount += 252;
+                bonusHistory.unshift({ games: currentGames, type: 'BIG' });
+                currentGames = 0;
+                hitBonus = true;
+                lightGogoLamp();
+            } else if (rand < prob.big + prob.reg) {
+                regCount++;
+                outCount += 96;
+                bonusHistory.unshift({ games: currentGames, type: 'REG' });
+                currentGames = 0;
+                hitBonus = true;
+                lightGogoLamp();
+            } else if (rand < prob.big + prob.reg + COMMON_PROB.replay) {
+                outCount += 3;
+            } else if (rand < prob.big + prob.reg + COMMON_PROB.replay + prob.budou) {
+                outCount += 8;
+            } else if (rand < prob.big + prob.reg + COMMON_PROB.replay + prob.budou + prob.cherry) {
+                outCount += 2;
+            } else if (rand < prob.big + prob.reg + COMMON_PROB.replay + prob.budou + prob.cherry + COMMON_PROB.piero) {
+                outCount += 10;
+            }
+
+            // 差枚ログの記録（10ゲームごと、またはボーナス当選時）
+            if (totalGames % 10 === 0 || hitBonus) {
+                slumpLog.push(outCount - inCount);
+            }
+
+            // 数字（回転数など）は毎ゲーム必ず更新！
+            updateDisplay();
+
+            // グラフの重い描画だけ、30回に1回（skipRenderがfalseの時）実行
+            if (!skipRender || hitBonus) {
+                drawHistoryGraph();
+                drawSlumpGraph();
+            }
+            return hitBonus;
+        }
+
+        function lightGogoLamp() {
+            isBonusLit = true;
+            gogoLampImg.classList.add('lit');
+            gakoSound.currentTime = 0;
+            gakoSound.play().catch(() => {});
+        }
+
+        // 表示の更新
+        function updateDisplay() {
+            bigCountEl.textContent = bigCount;
+            regCountEl.textContent = regCount;
+            totalBonusEl.textContent = bigCount + regCount;
+            currentGamesEl.textContent = currentGames;
+            totalGamesEl.textContent = totalGames;
+
+            // 確率計算
+            bigProbEl.textContent = bigCount > 0 ? `1/${(totalGames / bigCount).toFixed(1)}` : '1/-';
+            regProbEl.textContent = regCount > 0 ? `1/${(totalGames / regCount).toFixed(1)}` : '1/-';
+            const totalBonus = bigCount + regCount;
+            totalProbEl.textContent = totalBonus > 0 ? `1/${(totalGames / totalBonus).toFixed(1)}` : '1/-';
+
+            // 差枚・機械割
+            const diff = outCount - inCount;
+            diffCoinsEl.textContent = (diff > 0 ? '+' : '') + diff;
+            const rate = inCount === 0 ? 0 : ((outCount / inCount) * 100);
+            payoutRateEl.textContent = rate.toFixed(2);
+
+            // 簡易履歴テキスト（直近5件）
+            if (bonusHistory.length > 0) {
+                const list = bonusHistory.slice(0, 5).map(h => `${h.games}G ${h.type}`).join(' ｜ ');
+                historyListEl.textContent = '直近：' + list;
+            }
+        }
+
+        // 履歴タワー（左側グラフ）の描画
+        function drawHistoryGraph() {
+            const ctx = historyCtx;
+            const w = ctx.canvas.width;
+            const h = ctx.canvas.height;
+            ctx.clearRect(0, 0, w, h);
+
+            // 目盛線（1000G, 500G）
+            ctx.strokeStyle = '#222';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(0, h * 0.5); ctx.lineTo(w, h * 0.5); // 500G目安
+            ctx.stroke();
+
+            // 直近10件を表示（右が最新）
+            const recent = bonusHistory.slice(0, 10).reverse();
+            const barWidth = 12;
+            const gap = 5;
+            const startX = w - (recent.length * (barWidth + gap)) - 5;
+
+            recent.forEach((item, index) => {
+                const x = startX + index * (barWidth + gap);
+                // 1000Gを上限として高さ計算
+                const maxG = 1000;
+                const barHeight = Math.min((item.games / maxG) * h, h - 5);
+                const y = h - barHeight;
+
+                // モック通り：BIGは赤、REGは緑
+                ctx.fillStyle = (item.type === 'BIG') ? '#ff3344' : '#33cc66';
+                
+                // ブロック風に描画
+                const blockSize = 8;
+                let currentY = h;
+                while (currentY > y) {
+                    const blockH = Math.min(blockSize - 1, currentY - y);
+                    ctx.fillRect(x, currentY - blockH, barWidth, blockH);
+                    currentY -= blockSize;
+                }
+            });
+        }
+
+        // スランプグラフ（右側グラフ）の描画
+        function drawSlumpGraph() {
+            const ctx = slumpCtx;
+            const w = ctx.canvas.width;
+            const h = ctx.canvas.height;
+            ctx.clearRect(0, 0, w, h);
+
+            const midY = h / 2;
+
+            // 基準線（差枚0）
+            ctx.strokeStyle = '#444';
+            ctx.lineWidth = 1;
+            ctx.setLineDash([2, 2]);
+            ctx.beginPath();
+            ctx.moveTo(0, midY); ctx.lineTo(w, midY);
+            ctx.stroke();
+            ctx.setLineDash([]); // 実線に戻す
+
+            if (slumpLog.length < 2) return;
+
+            // スケール計算（±2000枚基準、はみ出たら拡大）
+            let maxDiff = 2000;
+            slumpLog.forEach(val => {
+                if (Math.abs(val) > maxDiff) maxDiff = Math.abs(val) + 500;
+            });
+
+            ctx.strokeStyle = '#ffee33'; // 黄色の折れ線
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+
+            const stepX = w / Math.max(slumpLog.length - 1, 100);
+
+            slumpLog.forEach((val, i) => {
+                const x = i * stepX;
+                // +枚数は上方向、-枚数は下方向
+                const y = midY - (val / maxDiff) * (h / 2 - 5);
+                if (i === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            });
+            ctx.stroke();
+        }
+
+        // 長押し・短押し制御
+        let pressTimer = null;
+        let spinInterval = null;
+
+        function startSpinLoop() {
+            if (spinInterval) return;
+            let loopCount = 0;
+            // 20ms間隔で超高速回転
+            spinInterval = setInterval(() => {
+                loopCount++;
+                // 30回転に1回だけ画面を描画して負荷軽減
+                const skipRender = (loopCount % 30 !== 0);
+                const hit = spinOnce(skipRender);
+                if (hit) {
+                    stopSpinLoop();
+                }
+            }, 20);
+        }
+
+        function stopSpinLoop() {
+            if (pressTimer) {
+                clearTimeout(pressTimer);
+                pressTimer = null;
+            }
+            if (spinInterval) {
+                clearInterval(spinInterval);
+                spinInterval = null;
+                // 停止時に最終画面を描画
+                updateDisplay();
+                drawHistoryGraph();
+                drawSlumpGraph();
+            }
+            betBtn.classList.remove('active');
+        }
+
+        betBtn.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            betBtn.classList.add('active');
+
+            const hit = spinOnce(false);
+            if (hit) return;
+
+            pressTimer = setTimeout(() => {
+                startSpinLoop();
+            }, 300);
+        });
+
+        betBtn.addEventListener('pointerup', stopSpinLoop);
+        betBtn.addEventListener('pointerleave', stopSpinLoop);
+        betBtn.addEventListener('pointercancel', stopSpinLoop);
+
+        // 初回描画
+        drawHistoryGraph();
+        drawSlumpGraph();
+    </script>
+</body>
+</html>
